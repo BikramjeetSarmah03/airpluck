@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Air Strings — MediaPipe + Karplus-Strong</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="stage" aria-label="Interactive air string instrument">
+      <video id="webcam" playsinline muted autoplay></video>
+      <canvas id="canvas"></canvas>
+
+      <!-- Minimal top-left bar -->
+      <header class="top-bar">
+        <button id="start-btn" type="button" class="pill-btn primary">
+          Start Camera &amp; Audio
+        </button>
+
+        <div class="action-group" aria-label="String actions">
+          <button id="add-string-btn" type="button" class="pill-btn" title="Add another tuned string (A)">
+            + String
+          </button>
+          <button id="draw-mode-btn" type="button" class="pill-btn" title="Toggle draw-string mode for mouse/touch (D)">
+            Draw
+          </button>
+          <button id="arrange-mode-btn" type="button" class="pill-btn" title="Move, rotate &amp; resize strings across canvas (E)">
+            Arrange
+          </button>
+          <button id="undo-btn" type="button" class="pill-btn" title="Undo last string (Z)">
+            Undo
+          </button>
+          <button id="bg-cycle-btn" type="button" class="pill-btn" title="Cycle studio webcam background (B)">
+            BG: Neon
+          </button>
+          <button id="clear-btn" type="button" class="pill-btn" title="Clear all strings (C)">
+            Clear
+          </button>
+          <button
+            id="qr-btn"
+            type="button"
+            class="pill-btn"
+            commandfor="qr-dialog"
+            command="show-modal"
+            title="Scan QR to open on your phone"
+          >
+            Phone QR
+          </button>
+          <button id="fullscreen-btn" type="button" class="pill-btn" title="Toggle fullscreen view (F)">
+            Fullscreen
+          </button>
+          <button
+            id="settings-btn"
+            type="button"
+            class="pill-btn"
+            commandfor="controls-panel"
+            command="toggle-popover"
+            title="Settings &amp; OpenCV filters"
+          >
+            Controls
+          </button>
+        </div>
+      </header>
+
+      <!-- Phone QR modal dialog -->
+      <dialog id="qr-dialog" class="qr-dialog" aria-labelledby="qr-dialog-title">
+        <div class="panel-header">
+          <h2 id="qr-dialog-title">Open on Your Phone</h2>
+          <button
+            type="button"
+            class="icon-close"
+            commandfor="qr-dialog"
+            command="close"
+            aria-label="Close QR dialog"
+          >
+            &times;
+          </button>
+        </div>
+
+        <p class="qr-lead">
+          Scan with your phone camera (on the same Wi-Fi). HTTPS is enabled so mobile browsers allow webcam &amp; audio access.
+        </p>
+
+        <div class="qr-frame">
+          <canvas id="qr-canvas" width="220" height="220" aria-label="QR code to open Air Strings on phone"></canvas>
+        </div>
+
+        <div class="row">
+          <label for="qr-iface-select">Network Address</label>
+          <select id="qr-iface-select"></select>
+        </div>
+
+        <div class="row">
+          <label for="qr-url-input">Custom URL (optional tunnel / domain)</label>
+          <div class="qr-url-row">
+            <input id="qr-url-input" type="url" spellcheck="false" placeholder="https://192.168.x.x:5173/" />
+            <button id="qr-copy-btn" type="button" class="pill-btn small">Copy</button>
+          </div>
+        </div>
+
+        <p id="qr-note" class="qr-note">
+          First time opening over local HTTPS: tap <strong>Advanced &rarr; Proceed</strong> (Android) or <strong>Show Details &rarr; Visit Website</strong> (iPhone), then tap <strong>Start Camera &amp; Audio</strong>.
+        </p>
+      </dialog>
+
+      <!-- Live gesture hint chip (fades out once playing) -->
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+        Thumb+Index (both hands): add string. Thumb+Middle: grab, drag &amp; resize any string (or both in open air to add). Flick to play.
+      </div>
+
+      <!-- Collapsible controls popover -->
+      <section id="controls-panel" popover class="controls-panel" aria-label="Instrument and vision settings">
+        <div class="panel-header">
+          <h2>Controls &amp; OpenCV</h2>
+          <button
+            type="button"
+            class="icon-close"
+            commandfor="controls-panel"
+            command="hide-popover"
+            aria-label="Close controls"
+          >
+            &times;
+          </button>
+        </div>
+
+        <fieldset class="panel-section">
+          <legend>Studio Background</legend>
+          <div class="row">
+            <label for="bg-mode-select">Room Replacement</label>
+            <select id="bg-mode-select">
+              <option value="neon-studio" selected>Midnight Neon Studio</option>
+              <option value="blur">Portrait Bokeh Blur</option>
+              <option value="aurora">Aurora Stage</option>
+              <option value="synth-grid">Retro Synth Horizon</option>
+              <option value="void">Pure Dark Void</option>
+              <option value="cam-off">Hands Only (Hide Room)</option>
+              <option value="raw">Raw Webcam (Off)</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="bg-blur-range">Bokeh Blur: <output id="bg-blur-val">18px</output></label>
+            <input id="bg-blur-range" type="range" min="4" max="36" step="2" value="18" />
+          </div>
+          <div class="finger-quick-row">
+            <button type="button" class="pill-btn small" id="bg-remove-filter-btn">Remove BG Filter (Raw)</button>
+          </div>
+          <p class="cv-status">Cutout: <span id="bg-status-text">Loads when camera starts</span></p>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend>String Presets &amp; Style</legend>
+          <div class="preset-grid">
+            <button type="button" class="pill-btn small" data-preset="harp-fan">Harp (5)</button>
+            <button type="button" class="pill-btn small" data-preset="guitar">Guitar (6)</button>
+            <button type="button" class="pill-btn small" data-preset="vertical-harp">Vertical (8)</button>
+            <button type="button" class="pill-btn small" data-preset="diagonal">Diagonal (7)</button>
+            <button type="button" class="pill-btn small" data-preset="full-scale">Full Scale (24)</button>
+            <button type="button" class="pill-btn small" id="panel-add-one-btn">+ Add One</button>
+          </div>
+          <div class="row">
+            <label for="theme-select">String Color</label>
+            <select id="theme-select">
+              <option value="cyan" selected>Ice Cyan</option>
+              <option value="magenta">Neon Magenta</option>
+              <option value="gold">Solar Gold</option>
+              <option value="prism">Prism (by Pitch)</option>
+            </select>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend>Scale &amp; Sound</legend>
+          <div class="row">
+            <label for="octave-select">Base Octave</label>
+            <select id="octave-select">
+              <option value="-1">C1 – G5 (Deep)</option>
+              <option value="0" selected>C2 – G6 (Default)</option>
+              <option value="1">C3 – G7 (Bright Harp)</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>Active Pluck Fingers (any combo)</label>
+            <div class="finger-chips" role="group" aria-label="Select which fingertips pluck strings">
+              <button type="button" class="chip-btn" data-finger="4" aria-pressed="false">Thumb</button>
+              <button type="button" class="chip-btn active" data-finger="8" aria-pressed="true">Index</button>
+              <button type="button" class="chip-btn" data-finger="12" aria-pressed="false">Middle</button>
+              <button type="button" class="chip-btn" data-finger="16" aria-pressed="false">Ring</button>
+              <button type="button" class="chip-btn" data-finger="20" aria-pressed="false">Pinky</button>
+            </div>
+            <div class="finger-quick-row">
+              <button type="button" class="chip-btn small" id="fingers-index-btn">Index Only</button>
+              <button type="button" class="chip-btn small" id="fingers-all-btn">All 5</button>
+              <button type="button" class="chip-btn small" id="fingers-none-btn">None</button>
+            </div>
+          </div>
+          <div class="row">
+            <label for="air-grab-select">Thumb+Middle Grab</label>
+            <select id="air-grab-select">
+              <option value="arrange-only" selected>Arrange mode only (safest)</option>
+              <option value="always-hold">Always on (hold 130ms)</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="max-strings-range">Max Strings: <output id="max-strings-val">16</output></label>
+            <input id="max-strings-range" type="range" min="4" max="24" step="1" value="16" />
+          </div>
+          <div class="row">
+            <label for="sustain-range">String Sustain: <output id="sustain-val">1.0×</output></label>
+            <input id="sustain-range" type="range" min="0.5" max="1.8" step="0.1" value="1.0" />
+          </div>
+          <div class="row">
+            <label for="reverb-range">Procedural Reverb: <output id="reverb-val">28%</output></label>
+            <input id="reverb-range" type="range" min="0" max="80" step="2" value="28" />
+          </div>
+          <div class="row">
+            <label for="volume-range">Master Volume: <output id="volume-val">80%</output></label>
+            <input id="volume-range" type="range" min="0" max="100" step="2" value="80" />
+          </div>
+          <div class="row">
+            <label for="dim-range">Camera Dim: <output id="dim-val">8%</output></label>
+            <input id="dim-range" type="range" min="0" max="75" step="5" value="8" />
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend>OpenCV.js Vision Filter</legend>
+          <div class="row">
+            <label for="cv-mode-select">Filter Mode</label>
+            <select id="cv-mode-select">
+              <option value="none" selected>Off (Raw Webcam)</option>
+              <option value="canny-glow">Canny Edge Glow</option>
+              <option value="motion-energy">Motion Energy Trails</option>
+              <option value="contours">Neon Contours</option>
+              <option value="clahe-mono">CLAHE Studio Mono</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="cv-blend-range">CV Overlay Mix: <output id="cv-blend-val">65%</output></label>
+            <input id="cv-blend-range" type="range" min="15" max="100" step="5" value="65" />
+          </div>
+          <p class="cv-status">OpenCV.js: <span id="cv-status-text">Idle (loads on select)</span></p>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend>Display</legend>
+          <div class="row">
+            <label for="hud-size-select">Live Tracking Size</label>
+            <select id="hud-size-select">
+              <option value="full">Full Panel</option>
+              <option value="compact">Compact (Landscape Phone)</option>
+              <option value="mini">Mini Pill</option>
+            </select>
+          </div>
+          <div class="check-grid">
+            <label for="toggle-skeleton">
+              <input id="toggle-skeleton" type="checkbox" checked />
+              <span>Skeleton (S)</span>
+            </label>
+            <label for="toggle-hud">
+              <input id="toggle-hud" type="checkbox" checked />
+              <span>Live HUD (H)</span>
+            </label>
+            <label for="toggle-mirror">
+              <input id="toggle-mirror" type="checkbox" checked />
+              <span>Mirror Video</span>
+            </label>
+            <label for="toggle-notes">
+              <input id="toggle-notes" type="checkbox" checked />
+              <span>Note Labels</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="panel-footer">
+          <button id="demo-pluck-btn" type="button" class="pill-btn small">Test Chord (Space)</button>
+          <button id="spawn-demo-btn" type="button" class="pill-btn small">Add Demo Harp</button>
+        </div>
+
+        <p class="shortcuts">
+          Shortcuts: <kbd>F</kbd> fullscreen · <kbd>B</kbd> bg · <kbd>A</kbd> add · <kbd>D</kbd> draw · <kbd>E</kbd> arrange · <kbd>Z</kbd> undo · <kbd>C</kbd> clear · <kbd>S</kbd> skeleton · <kbd>H</kbd> HUD · <kbd>Space</kbd> strum
+        </p>
+      </section>
+
+      <!-- Fallback error/loading overlay -->
+      <div id="overlay" class="overlay" hidden>
+        <div class="overlay-card">
+          <h1 id="overlay-title">Initializing…</h1>
+          <p id="overlay-message">Loading MediaPipe Hand Landmarker and Web Audio engine.</p>
+          <button id="overlay-action" type="button" class="pill-btn primary" hidden>Retry</button>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
