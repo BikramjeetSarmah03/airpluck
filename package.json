@@ -16,6 +16,8 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",
     "@oddbird/popover-polyfill": "^0.7.3",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "invokers-polyfill": "^1.0.5",
     "qrcode": "^1.5.4"
   },

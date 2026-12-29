@@ -1,3 +1,5 @@
+import { inject } from '@vercel/analytics';
+import { injectSpeedInsights } from '@vercel/speed-insights';
 import QRCode from 'qrcode';
 import { KarplusAudioEngine } from './audio/engine';
 import { BackgroundStudio } from './background';
@@ -21,6 +23,10 @@ import type {
   StringPreset,
   StringTheme,
 } from './types';
+
+// Vercel Analytics & Speed Insights (auto-activates when deployed on Vercel)
+inject();
+injectSpeedInsights();
 
 // Conditionally load polyfills only when native APIs are absent
 if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
